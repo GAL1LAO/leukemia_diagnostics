@@ -1,0 +1,17 @@
+# Cell feature extraction pipeline (feature_extraction/)
+numpy
+pandas
+pillow
+matplotlib
+scikit-learn
+joblib
+pydicom>=3.0
+highdicom>=0.25
+# data access via NCI Imaging Data Commons
+idc-index
+google-cloud-storage   # stream slides from gs://idc-open-data
+s3fs                   # optional: stream from s3://idc-open-data instead
+# DinoBloom
+torch
+torchvision
+timm
