@@ -1,0 +1,14 @@
+﻿# Dataset, output and local checkpoint paths are relative to this file.
+dataset: ../hf_data/annotated_data/Hoefener_ROIs
+output_dir: ../_data/yolo_cell_boxes/hoefener
+weights: ../_data/yolo_cell_boxes/weights/yolo11n.pt
+folds: 5
+tile_size: 1024
+epochs: 50
+batch_size: 4
+seed: 42
+device: auto
+q_confidence: 0.25
+q_nms_iou: 0.7
+q_max_detections: 3000
+patient_by_slide: {}

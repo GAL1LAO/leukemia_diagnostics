@@ -1,0 +1,11 @@
+﻿# Paths are relative to this file.
+slide_dir: ../Data/A6BBC91AE73DD21C0533F735470A9CD0/MS
+metrics_csv: ../_data/yolo_cell_boxes/hoefener/20261124-124204-440863/fold_metrics_20261124-155039-283582.csv
+output_dir: ../_data/yolo_cell_boxes/inference
+fold: null # Select by precision. Set to 4 to inspect the first patient as held out.
+tile_size: 1024
+batch_size: 4
+confidence: 0.25
+nms_iou: 0.7
+max_detections: 3000
+brightness: {} # Use the wsi2sc brightness filter defaults.

@@ -105,6 +105,24 @@ rectangles, pass its cells CSV:
 The crop size is read from the adjacent `MS_profile.json`. If the profile is not
 available, provide the level-0 size explicitly, for example `--crop-size 192`.
 
+## Train the Hoefener YOLO detector
+
+From the repository root, use the Python environment from Setup with Ultralytics
+installed. Set the ROI dataset and pretrained weights in
+[`configs/yolo_training.yaml`](configs/yolo_training.yaml), then run:
+
+```powershell
+.venv/Scripts/python.exe -m yolo_training.train configs/yolo_training.yaml
+```
+
+The default run exports the ROI tiles, trains five grouped folds, and saves
+held-out precision, recall, mAP, and whiteboard (Q) in a timestamped run under
+`_data/yolo_cell_boxes/hoefener/`. To keep multiple slides from one patient in
+the same fold, map their slide IDs to a shared patient ID in `patient_by_slide`.
+
+Add `--prepare-only` to check the export, `--fit-final` to train a final checkpoint
+on all ROIs after cross-validation, or `--final-only` to fit on all ROIs directly.
+
 ## Code quality
 
 The setup procedure installs the development tools into `.venv`. To synchronize
