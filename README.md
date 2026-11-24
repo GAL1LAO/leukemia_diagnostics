@@ -94,16 +94,141 @@ different DICOM WSI directory and ANN file or directory. DICOM ANN files contain
 vector coordinates rather than image pixels and should not be opened as image
 layers directly.
 
-To overlay the quality-passing crop regions from a pipeline run as thick black
-rectangles, pass its cells CSV:
+To overlay the quality-passing predicted boxes from a pipeline run as thick
+black rectangles, pass its cells CSV:
 
 ```powershell
 .\.venv\Scripts\python.exe annotation_classification\visualize_annotations.py `
     --cells-csv outputs\wsi2sc\MS_cells.csv
 ```
 
-The crop size is read from the adjacent `MS_profile.json`. If the profile is not
-available, provide the level-0 size explicitly, for example `--crop-size 192`.
+New CSV files contain level-0 `x_min`, `y_min`, `x_max`, and `y_max` columns. For
+YOLO these are the model's original variable-size boxes. Older center-only CSV
+files remain supported: their crop size is read from the adjacent
+`MS_profile.json`, or can be supplied explicitly with `--crop-size 192`.
+
+## YOLO11n training, preview, and quality by annotated region
+
+The fine-tuned single-class cell detector is stored at
+`outputs/yolo11n/hoefener_cell_detector_best.pt`. Its training split was made
+from the external `Hoefener_ROIs` data at slide level; patient
+`A6BBC91AE73DD21C0533F735470A9CD0` was excluded before splitting and was not
+used for training or validation.
+
+### Prepare the training dataset
+
+Obtain the `Hoefener_ROIs` directory from the external
+`MarrLab/test_hemato_smears` dataset. The directory must contain
+`roi_manifest.csv` and the image/label paths referenced by that manifest. Build
+the local YOLO dataset with:
+
+```powershell
+.\.venv\Scripts\python.exe outputs\yolo11n\prepare_hoefener_dataset.py `
+    --source "C:\path\to\Hoefener_ROIs" `
+    --output "outputs\yolo11n\hoefener_dataset" `
+    --validation-fraction 0.2 `
+    --seed 42
+```
+
+The preparation script:
+
+- removes every ROI belonging to the evaluation patient shown above;
+- splits by slide ID rather than ROI, preventing ROIs from the same slide from
+  appearing in both training and validation;
+- converts all source classes to the single `cell` class; and
+- writes `dataset.yaml`, `split_manifest.csv`, and
+  `preparation_summary.json` alongside the `images` and `labels` directories.
+
+With the source snapshot used for the checked-in model, the resulting split had
+90 training slides (179 ROI images and 20,789 boxes) and 22 validation slides
+(44 ROI images and 4,111 boxes). Two ROIs from the evaluation patient were
+excluded.
+
+### Train the detector
+
+Run Ultralytics YOLO from the repository root. The following command reproduces
+the settings recorded for the current checkpoint:
+
+```powershell
+.\.venv\Scripts\yolo.exe detect train `
+    model=yolo11n.pt `
+    data=outputs/yolo11n/hoefener_dataset/dataset.yaml `
+    epochs=100 batch=8 imgsz=640 `
+    device=0 workers=4 `
+    optimizer=AdamW lr0=0.001 weight_decay=0.0005 `
+    seed=42 deterministic=True single_cls=True `
+    degrees=180 translate=0.1 scale=0.3 flipud=0.5 fliplr=0.5 `
+    mosaic=0.5 close_mosaic=10 `
+    patience=25 save_period=10 `
+    project=outputs/yolo11n/training name=hoefener_cell_detector
+```
+
+Use `device=cpu` if CUDA is unavailable. Ultralytics writes the loss and metric
+history, diagnostic plots, periodic checkpoints, and `weights/best.pt` to the
+run directory printed at startup. In the current run this directory is
+`runs/detect/outputs/yolo11n/training/hoefener_cell_detector/`. Copy the selected
+checkpoint to the stable inference location:
+
+```powershell
+Copy-Item `
+    "runs\detect\outputs\yolo11n\training\hoefener_cell_detector\weights\best.pt" `
+    "outputs\yolo11n\hoefener_cell_detector_best.pt"
+```
+
+`results.csv` and `results.png` in the run directory show the training and
+validation curves; the `Box*.png` and confusion-matrix images provide the
+additional validation diagnostics.
+
+### Run inference
+
+Generate the DICOM cell-box CSV with the fine-tuned checkpoint and the wsi2sc
+brightness filter. The checkpoint is the script's default, so `--weights` is
+optional:
+
+```powershell
+.\.venv\Scripts\python.exe outputs\yolo11n\yolo11n_produce_csv.py `
+    --input "_data\bonemarrowwsi_pediatricleukemia\A6BBC91AE73DD21C0533F735470A9CD0\MS" `
+    --output "outputs\yolo11n\MS_cells.csv" `
+    --device 0
+```
+
+Use `--device cpu` instead when CUDA is unavailable.
+
+### Preview the detections
+
+Open the whole-slide image, DICOM annotations, monolayer ROIs, and the
+quality-passing YOLO boxes together in the napari viewer:
+
+```powershell
+.\.venv\Scripts\python.exe annotation_classification\visualize_annotations.py `
+    --cells-csv "outputs\yolo11n\MS_cells.csv"
+```
+
+The YOLO boxes appear as thick black rectangles. Use the layer list to toggle
+the predictions, consensus annotations, individual annotation sessions, and
+ROI outlines. Press `N` to cycle through ROIs and `O` to return to the
+whole-slide overview. The viewer reads tiles lazily, so it does not load the
+complete WSI into memory.
+
+### Evaluate by annotated region
+
+After generating `outputs/yolo11n/MS_cells.csv`, evaluate the YOLO11n
+predictions independently for every ROI in every cell-annotation DICOM file:
+
+```powershell
+$annDir = Resolve-Path "_data\bonemarrowwsi_pediatricleukemia\A6BBC91AE73DD21C0533F735470A9CD0\ANN"
+$roiFile = (Get-ChildItem -LiteralPath $annDir -Filter "*Monolayer*.dcm" | Select-Object -First 1).FullName
+
+.\.venv\Scripts\python.exe -m annotation_classification.benchmarking.quality_pipeline `
+    --predictions "outputs\yolo11n\MS_cells.csv" `
+    --rois "$roiFile" `
+    --annotations "$annDir" `
+    --output "outputs\yolo11n\iou_quality_by_region.csv"
+```
+
+Passing the ANN directory to `--annotations` makes the pipeline visit all cell
+annotation files and emit one CSV row per annotation source and ROI ID. The
+monolayer ROI-definition DICOM is excluded automatically.
 
 ## Code quality
 

@@ -7,6 +7,7 @@ dependencies = [
     "wsidicom==0.34.0",
     "torch==2.10.0",
     "torchvision==0.25.0",
+    "ultralytics",
 ]
 
 [project.optional-dependencies]

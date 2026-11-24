@@ -224,3 +224,11 @@ _data/
 *.dcm
 
 *uv.lock
+
+*.json
+
+*.csv
+
+*.png
+
+*.txt

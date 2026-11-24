@@ -17,10 +17,11 @@ import pydicom
 
 @dataclass(frozen=True)
 class DicomAnnotationRectangles:
-    """Rectangle geometry and labels extracted from one DICOM ANN instance."""
+    """Rectangle geometry and metadata extracted from one DICOM ANN instance."""
 
     name: str
     rectangles_xy: list[np.ndarray]
+    roi_ids: list[int]
     labels: list[str]
     code_meanings: list[str]
     source: str
@@ -28,14 +29,15 @@ class DicomAnnotationRectangles:
 
 @dataclass(frozen=True)
 class QualityPassCropRectangles:
-    """Quality-passing crop geometry and metadata extracted from a cells CSV."""
+    """Quality-passing prediction geometry extracted from a cells CSV."""
 
     rectangles_xy: list[np.ndarray]
     cell_ids: list[int]
     x_coordinates: list[int]
     y_coordinates: list[int]
     p_trash: list[float]
-    crop_size: int
+    detection_confidences: list[float]
+    crop_size: int | None
 
 
 def _point_coordinate_dtype(dataset: pydicom.Dataset, keyword: str) -> np.dtype:
@@ -50,6 +52,54 @@ def _code_meaning(group: pydicom.Dataset) -> str:
     if not sequence:
         return ""
     return str(getattr(sequence[0], "CodeMeaning", ""))
+
+
+def _roi_ids(
+    dataset: pydicom.Dataset,
+    group: pydicom.Dataset,
+    number_of_annotations: int,
+) -> list[int]:
+    roi_id_measurement = None
+    for measurement in getattr(group, "MeasurementsSequence", []):
+        concept_sequence = getattr(measurement, "ConceptNameCodeSequence", [])
+        if not concept_sequence:
+            continue
+        concept = concept_sequence[0]
+        if str(getattr(concept, "CodingSchemeDesignator", "")) == "DCM" and str(
+            getattr(concept, "CodeValue", "")
+        ) in {"111030", "130489"}:
+            roi_id_measurement = measurement
+            break
+
+    group_number = getattr(group, "AnnotationGroupNumber", "?")
+    if roi_id_measurement is None:
+        raise ValueError(f"Annotation group {group_number} has no ROI ID measurement.")
+
+    values_sequence = getattr(
+        roi_id_measurement,
+        "MeasurementValuesSequence",
+        [],
+    )
+    if len(values_sequence) != 1 or not hasattr(
+        values_sequence[0],
+        "FloatingPointValues",
+    ):
+        raise ValueError(f"Annotation group {group_number} has no ROI ID values.")
+
+    values = np.frombuffer(
+        values_sequence[0].FloatingPointValues,
+        dtype=_point_coordinate_dtype(dataset, "PointCoordinatesData"),
+    )
+    if values.size != number_of_annotations:
+        raise ValueError(
+            f"Expected {number_of_annotations} ROI IDs for annotation group "
+            f"{group_number}, found {values.size}."
+        )
+    if not np.all(np.isfinite(values)) or not np.all(values == np.floor(values)):
+        raise ValueError(
+            f"Annotation group {group_number} contains a non-integer ROI ID."
+        )
+    return [int(value) for value in values]
 
 
 def load_dicom_annotation_rectangles(
@@ -71,6 +121,7 @@ def load_dicom_annotation_rectangles(
         )
 
     rectangles_xy: list[np.ndarray] = []
+    roi_ids: list[int] = []
     labels: list[str] = []
     code_meanings: list[str] = []
 
@@ -91,6 +142,7 @@ def load_dicom_annotation_rectangles(
             raise ValueError("A rectangle annotation group has no coordinate data.")
 
         number_of_annotations = int(group.NumberOfAnnotations)
+        group_roi_ids = _roi_ids(dataset, group, number_of_annotations)
         coordinates = np.frombuffer(
             getattr(group, coordinate_keyword),
             dtype=_point_coordinate_dtype(dataset, coordinate_keyword),
@@ -104,8 +156,13 @@ def load_dicom_annotation_rectangles(
 
         label = str(getattr(group, "AnnotationGroupLabel", "unlabelled"))
         meaning = _code_meaning(group)
-        for points_xy in coordinates.reshape(number_of_annotations, 4, 2):
+        for points_xy, roi_id in zip(
+            coordinates.reshape(number_of_annotations, 4, 2),
+            group_roi_ids,
+            strict=True,
+        ):
             rectangles_xy.append(points_xy.copy())
+            roi_ids.append(roi_id)
             labels.append(label)
             code_meanings.append(meaning)
 
@@ -113,6 +170,7 @@ def load_dicom_annotation_rectangles(
     return DicomAnnotationRectangles(
         name=name,
         rectangles_xy=rectangles_xy,
+        roi_ids=roi_ids,
         labels=labels,
         code_meanings=code_meanings,
         source=annotation_path.name,
@@ -139,42 +197,64 @@ def load_quality_pass_crop_rectangles(
     *,
     crop_size: int | None = None,
 ) -> QualityPassCropRectangles:
-    """Extract level-0 crop rectangles for rows with ``quality_pass=true``."""
+    """Extract level-0 boxes for rows with ``quality_pass=true``.
+
+    Native ``x_min``, ``y_min``, ``x_max`` and ``y_max`` columns take
+    precedence.  Legacy center-only CSV files are still supported by creating
+    fixed crop squares from ``crop_size`` or the adjacent profile JSON.
+    """
 
     cells_csv_path = Path(path)
     if not cells_csv_path.is_file():
         raise FileNotFoundError(f"Cells CSV does not exist: {cells_csv_path}")
-
-    resolved_crop_size = (
-        crop_size if crop_size is not None else _crop_size_from_profile(cells_csv_path)
-    )
-    if resolved_crop_size is None:
-        raise ValueError(
-            "Could not determine the level-0 crop size. Keep the pipeline's "
-            "*_profile.json next to the cells CSV or provide crop_size."
-        )
-    if resolved_crop_size <= 0:
-        raise ValueError("Crop size must be greater than zero.")
 
     rectangles_xy: list[np.ndarray] = []
     cell_ids: list[int] = []
     x_coordinates: list[int] = []
     y_coordinates: list[int] = []
     p_trash_values: list[float] = []
-    half = resolved_crop_size // 2
+    detection_confidences: list[float] = []
 
     with cells_csv_path.open(newline="", encoding="utf-8") as csv_file:
         reader = csv.DictReader(csv_file)
-        required_columns = {"cell_id", "x", "y", "quality_pass"}
-        missing = required_columns.difference(reader.fieldnames or [])
+        fieldnames = set(reader.fieldnames or [])
+        required_columns = {"cell_id", "x", "y"}
+        missing = required_columns.difference(fieldnames)
         if missing:
             raise ValueError(
                 f"{cells_csv_path.name} is missing required column(s): "
                 f"{', '.join(sorted(missing))}."
             )
 
+        corner_columns = {"x_min", "y_min", "x_max", "y_max"}
+        present_corner_columns = corner_columns.intersection(fieldnames)
+        if present_corner_columns and present_corner_columns != corner_columns:
+            missing_corners = corner_columns.difference(fieldnames)
+            raise ValueError(
+                f"{cells_csv_path.name} has an incomplete bounding-box schema; "
+                f"missing: {', '.join(sorted(missing_corners))}."
+            )
+        has_native_boxes = present_corner_columns == corner_columns
+
+        resolved_crop_size = None
+        if not has_native_boxes:
+            resolved_crop_size = (
+                crop_size
+                if crop_size is not None
+                else _crop_size_from_profile(cells_csv_path)
+            )
+            if resolved_crop_size is None:
+                raise ValueError(
+                    "Could not determine the level-0 crop size. Keep the "
+                    "pipeline's *_profile.json next to the cells CSV or "
+                    "provide crop_size."
+                )
+            if resolved_crop_size <= 0:
+                raise ValueError("Crop size must be greater than zero.")
+            half = resolved_crop_size // 2
+
         for row_number, row in enumerate(reader, start=2):
-            quality_pass = str(row["quality_pass"]).strip().casefold()
+            quality_pass = str(row.get("quality_pass", "true")).strip().casefold()
             if quality_pass in {"false", "0", "no"}:
                 continue
             if quality_pass not in {"true", "1", "yes"}:
@@ -186,10 +266,26 @@ def load_quality_pass_crop_rectangles(
             cell_id = int(row["cell_id"])
             x = int(row["x"])
             y = int(row["y"])
-            x0 = x - half
-            y0 = y - half
-            x1 = x0 + resolved_crop_size
-            y1 = y0 + resolved_crop_size
+            if has_native_boxes:
+                x0 = float(row["x_min"])
+                y0 = float(row["y_min"])
+                x1 = float(row["x_max"])
+                y1 = float(row["y_max"])
+                bounds = np.asarray([x0, y0, x1, y1], dtype=np.float64)
+                if not np.all(np.isfinite(bounds)):
+                    raise ValueError(
+                        f"Non-finite bounding-box coordinate at CSV row {row_number}."
+                    )
+                if x0 >= x1 or y0 >= y1:
+                    raise ValueError(
+                        f"Bounding box at CSV row {row_number} must have "
+                        "positive width and height."
+                    )
+            else:
+                x0 = x - half
+                y0 = y - half
+                x1 = x0 + resolved_crop_size
+                y1 = y0 + resolved_crop_size
             rectangles_xy.append(
                 np.asarray(
                     [[x0, y0], [x1, y0], [x1, y1], [x0, y1]],
@@ -200,6 +296,7 @@ def load_quality_pass_crop_rectangles(
             x_coordinates.append(x)
             y_coordinates.append(y)
             p_trash_values.append(float(row.get("p_trash") or "nan"))
+            detection_confidences.append(float(row.get("confidence") or "nan"))
 
     return QualityPassCropRectangles(
         rectangles_xy=rectangles_xy,
@@ -207,5 +304,6 @@ def load_quality_pass_crop_rectangles(
         x_coordinates=x_coordinates,
         y_coordinates=y_coordinates,
         p_trash=p_trash_values,
+        detection_confidences=detection_confidences,
         crop_size=resolved_crop_size,
     )

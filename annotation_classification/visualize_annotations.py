@@ -254,18 +254,33 @@ def create_annotation_viewer(
             )
             rectangles = _to_napari_rectangles(crops.rectangles_xy)
             if rectangles:
+                box_widths = [
+                    float(rectangle[:, 0].max() - rectangle[:, 0].min())
+                    for rectangle in crops.rectangles_xy
+                ]
+                box_heights = [
+                    float(rectangle[:, 1].max() - rectangle[:, 1].min())
+                    for rectangle in crops.rectangles_xy
+                ]
+                properties = {
+                    "cell_id": crops.cell_ids,
+                    "x": crops.x_coordinates,
+                    "y": crops.y_coordinates,
+                    "p_trash": crops.p_trash,
+                    "confidence": crops.detection_confidences,
+                    "box_width": box_widths,
+                    "box_height": box_heights,
+                    "quality_pass": [True] * len(rectangles),
+                }
+                if crops.crop_size is not None:
+                    properties["fallback_crop_size"] = [crops.crop_size] * len(
+                        rectangles
+                    )
                 viewer.add_shapes(
                     rectangles,
                     shape_type="rectangle",
-                    name="Quality-passing crop regions",
-                    properties={
-                        "cell_id": crops.cell_ids,
-                        "x": crops.x_coordinates,
-                        "y": crops.y_coordinates,
-                        "p_trash": crops.p_trash,
-                        "quality_pass": [True] * len(rectangles),
-                        "crop_size": [crops.crop_size] * len(rectangles),
-                    },
+                    name="Quality-passing predicted boxes",
+                    properties=properties,
                     edge_color="black",
                     edge_width=10,
                     face_color="transparent",
@@ -352,15 +367,16 @@ def _parse_args(arguments: Sequence[str] | None = None) -> argparse.Namespace:
         type=Path,
         help=(
             "Optional pipeline cells CSV. Rows with quality_pass=True are shown "
-            "as thick black crop rectangles."
+            "as thick black predicted rectangles."
         ),
     )
     parser.add_argument(
         "--crop-size",
         type=int,
         help=(
-            "Level-0 crop size in pixels. By default it is read from the "
-            "companion *_profile.json file."
+            "Fallback level-0 box size for legacy center-only CSV files. By "
+            "default it is read from the companion *_profile.json file; native "
+            "CSV box columns take precedence."
         ),
     )
     return parser.parse_args(arguments)

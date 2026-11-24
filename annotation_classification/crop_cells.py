@@ -32,7 +32,7 @@ config = {
     },
     "output": {
         "dir": str(REPO_ROOT / "outputs" / "wsi2sc"),
-        "skip_existing": True,
+        "skip_existing": False,
     },
 }
 
