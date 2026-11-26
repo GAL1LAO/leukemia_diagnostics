@@ -118,14 +118,13 @@ def scores(y_true, y_pred) -> dict:
 
 
 def plot_confusion(y_true, y_pred, classes, path: Path) -> None:
-    import matplotlib
-
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
+    # Figure API instead of pyplot: does not change the backend of a notebook
+    from matplotlib.figure import Figure
 
     cm = confusion_matrix(y_true, y_pred, labels=classes, normalize="true")
     n = len(classes)
-    fig, ax = plt.subplots(figsize=(0.45 * n + 3, 0.45 * n + 2.5))
+    fig = Figure(figsize=(0.45 * n + 3, 0.45 * n + 2.5))
+    ax = fig.subplots()
     im = ax.imshow(cm, cmap="Blues", vmin=0, vmax=1)
     ax.set_xticks(range(n), classes, rotation=90, fontsize=8)
     ax.set_yticks(range(n), classes, fontsize=8)
@@ -134,7 +133,6 @@ def plot_confusion(y_true, y_pred, classes, path: Path) -> None:
     fig.colorbar(im, fraction=0.04)
     fig.tight_layout()
     fig.savefig(path, dpi=150)
-    plt.close(fig)
 
 
 def main(argv=None) -> None:
