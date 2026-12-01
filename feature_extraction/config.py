@@ -27,8 +27,14 @@ NON_CELL_LABELS = frozenset(
         "phagocytosis",
         "thrombocyte_aggregate",
         "giant_platelet",
+        "thrombocyte",
+        "erythrocyte",
+        "spicule",  # marrow particle, boxes up to 20000 px
     }
 )
+
+# Boxes larger than this (level-0 px, ~110 µm) are not single cells and are skipped.
+MAX_BOX_SIDE = 1000
 
 # Patient used for the first experiments (see project notes).
 PATIENT_A = "A6BBC91AE73DD21C0533F735470A9CD0"

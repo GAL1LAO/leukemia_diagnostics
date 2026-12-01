@@ -108,8 +108,47 @@ def splitter(groups: pd.Series, y: np.ndarray, folds: int, seed: int):
     return cv.split(np.zeros(len(y)), y)
 
 
+# Maturation series: a prediction one stage away counts as "within one stage"
+MATURATION_SERIES = [
+    [
+        "myelocytic_blast",
+        "promyelocyte",
+        "neutrophilic_myelocyte",
+        "neutrophilic_metamyelocyte",
+        "neutrophilic_band",
+        "segmented_neutrophil",
+    ],
+    [
+        "eosinophilic_myelocyte",
+        "eosinophilic_metamyelocyte",
+        "eosinophilic_band",
+        "segmented_eosinophil",
+    ],
+    [
+        "proerythroblast",
+        "basophilic_erythroblast",
+        "polychromatic_erythroblast",
+        "orthochromatic_erythroblast",
+    ],
+]
+_STAGE = {c: (i, j) for i, s in enumerate(MATURATION_SERIES) for j, c in enumerate(s)}
+
+
+def within_one_stage(y_true, y_pred) -> float:
+    """Share of cells that are correct or one maturation stage off."""
+    hits = 0
+    for t, p in zip(y_true, y_pred, strict=True):
+        if t == p:
+            hits += 1
+        elif t in _STAGE and p in _STAGE:
+            (st, it), (sp, ip) = _STAGE[t], _STAGE[p]
+            hits += st == sp and abs(it - ip) == 1
+    return hits / max(len(y_true), 1)
+
+
 def scores(y_true, y_pred) -> dict:
     return {
+        "within_one_stage": within_one_stage(y_true, y_pred),
         "accuracy": accuracy_score(y_true, y_pred),
         "balanced_accuracy": balanced_accuracy_score(y_true, y_pred),
         "macro_f1": f1_score(y_true, y_pred, average="macro", zero_division=0),

@@ -75,8 +75,12 @@ def _load_dinov2(size: str, weights: str | Path) -> nn.Module:
     )
     checkpoint = torch.load(weights, map_location="cpu", weights_only=False)
     state = checkpoint.get("teacher", checkpoint)
+    # drop the self-supervised training heads, keep the backbone
+    heads = ("dino_head", "ibot_head")
     state = {
-        k.replace("backbone.", ""): v for k, v in state.items() if "dino_head" not in k
+        k.replace("backbone.", ""): v
+        for k, v in state.items()
+        if not any(h in k for h in heads)
     }
     # DinoBloom was trained on 224 px crops: 16 x 16 patches + 1 cls token
     model.pos_embed = nn.Parameter(torch.zeros(1, (IMAGE_SIZE // 14) ** 2 + 1, dim))

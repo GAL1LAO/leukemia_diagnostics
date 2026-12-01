@@ -82,6 +82,34 @@ def slide_instance_table(client=None) -> pd.DataFrame:
     return df
 
 
+def diagnosis_group(diagnosis: str) -> str:
+    """Map the detailed IDC diagnosis to ALL / AML / CML / other."""
+    d = str(diagnosis).lower()
+    if "mixed phenotype" in d:
+        return "MPAL"
+    if "lymphoblastic" in d:
+        return "ALL"
+    if "chronic" in d and "myeloid" in d:
+        return "CML"
+    aml_words = ("myeloid", "monocytic", "promyelocytic", "myelomonocytic")
+    if "acute" in d and any(w in d for w in aml_words):
+        return "AML"
+    return "other"
+
+
+def labelled_patients(client=None) -> pd.DataFrame:
+    """Patients with consensus cell labels, with their diagnosis."""
+    client = client or get_client()
+    series = series_table(client)
+    labelled = series[series.SeriesDescription.map(is_consensus)].PatientID.unique()
+    slides = slide_instance_table(client)
+    dx = slides.groupby("PatientID").diagnosis.first()
+    df = pd.DataFrame({"PatientID": sorted(labelled)})
+    df["diagnosis"] = df.PatientID.map(dx)
+    df["group"] = df.diagnosis.map(diagnosis_group)
+    return df
+
+
 def is_consensus(description: str) -> bool:
     return "consensus" in str(description).lower()
 

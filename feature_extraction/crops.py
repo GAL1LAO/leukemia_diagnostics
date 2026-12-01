@@ -18,13 +18,14 @@ from __future__ import annotations
 
 import argparse
 import math
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 import pandas as pd
 from PIL import Image
 
-from .config import DATA_DIR, OUTPUT_DIR
+from .config import DATA_DIR, MAX_BOX_SIDE, OUTPUT_DIR
 from .slides import index_local_slides, level0, open_local, open_remote
 
 
@@ -88,8 +89,9 @@ def crop_patient(
     patient_dir.mkdir(parents=True, exist_ok=True)
 
     records = []
+    start = time.time()
     with opener(location) as slide:
-        for row in cells.itertuples():
+        for i, row in enumerate(cells.itertuples(), 1):
             path = patient_dir / f"{row.cell_id}.png"
             x0, y0, side = crop_box(row, size, margin)
             if not path.exists():
@@ -103,7 +105,11 @@ def crop_patient(
                     "crop_side": side,
                 }
             )
-    print(f"{patient}: {len(records)} crops from {kind} slide")
+            if i % 100 == 0:
+                print(f"  {patient[:8]}: {i}/{len(cells)} ({time.time() - start:.0f}s)")
+    print(
+        f"{patient}: {len(records)} crops from {kind} slide ({time.time() - start:.0f}s)"
+    )
     return records
 
 
@@ -125,6 +131,10 @@ def main(argv=None) -> None:
         cells = cells[cells.patient_id.isin(args.patient)]
     if not args.all_boxes:
         cells = cells[cells.is_cell]
+    too_big = cells[["w", "h"]].max(axis=1) > MAX_BOX_SIDE
+    if too_big.any():
+        print(f"skipping {too_big.sum()} boxes larger than {MAX_BOX_SIDE} px")
+        cells = cells[~too_big]
     out_dir = Path(args.out)
 
     targets = resolve_slides(cells, Path(args.data_dir), args.source)
@@ -136,7 +146,10 @@ def main(argv=None) -> None:
             if p in targets
         ]
         for future in as_completed(futures):
-            records.extend(future.result())
+            try:
+                records.extend(future.result())
+            except Exception as err:  # noqa: BLE001 - one bad slide must not stop all
+                print(f"WARNING: a slide failed and was skipped: {err!r}")
 
     index = cells.merge(pd.DataFrame(records), on="cell_id")
     index_path = out_dir.parent / "crops.csv"
