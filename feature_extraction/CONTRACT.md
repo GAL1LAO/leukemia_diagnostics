@@ -129,7 +129,10 @@ slower to slice than the matrix it was built from. Train on
 ```python
 import pandas as pd
 from feature_extraction.api import (
-    default_classifier, default_embedder, extract_features, save_bags,
+    default_classifier,
+    default_embedder,
+    extract_features,
+    save_bags,
 )
 
 cells = pd.read_csv("outputs/feature_extraction/crops.csv")
@@ -141,7 +144,7 @@ features = extract_features(
     cells,
     embedder=default_embedder(size="s"),
     classifier=default_classifier("dinobloom-s_logreg"),
-    probability_source="out_of_fold",      # these cells were in training
+    probability_source="out_of_fold",  # these cells were in training
     out_of_fold=oof,
     provenance={"embedding_model": "dinobloom-s", "classifier": "logreg"},
 )
