@@ -38,7 +38,7 @@ class DefaultArtifacts:
 
 
 DEFAULT_ARTIFACTS: Final = DefaultArtifacts(
-    weights=DEFAULT_YOLO_OUTPUT_DIR / "hoefener_cell_detector_best.pt",
+    weights=YOLO_WEIGHTS_PATH,
     cells_csv=DEFAULT_YOLO_OUTPUT_DIR / "MS_cells.csv",
     profile_json=DEFAULT_YOLO_OUTPUT_DIR / "MS_profile.json",
     tiles_csv=DEFAULT_YOLO_OUTPUT_DIR / "MS_tiles.csv",
