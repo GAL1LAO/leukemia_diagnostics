@@ -1,5 +1,0 @@
-path: "C:/Users/Tim Knupfer/Documents/Tum/Single Cell Biology/leukemia_diagnostics/outputs/yolo11n/hoefener_dataset"
-train: images/train
-val: images/val
-names:
-  0: cell
