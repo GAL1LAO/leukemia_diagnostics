@@ -82,7 +82,14 @@ PROBABILITY_SOURCES = ("model", "out_of_fold")
 DEFAULT_EMBEDDING_SIZE = "B"
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-MODEL_DIR = REPO_ROOT / "outputs" / "hoefener" / "models"
+
+# Where a classifier is looked up by name. ``models/`` holds the fitted models
+# that are part of the repository, so a fresh clone can predict without
+# training anything. ``outputs/`` holds local training runs and is not
+# committed; a run there is used only when it is passed as a path, so that two
+# people running the same code get the same model.
+MODEL_DIR = REPO_ROOT / "models"
+RUN_DIR = REPO_ROOT / "outputs" / "hoefener" / "models"
 
 
 class Classifier(Protocol):
@@ -447,15 +454,28 @@ def stored_embedder(path: str | Path) -> Embedder:
 def default_classifier(run: str, *, expect_embedding: str | None = None) -> Classifier:
     """Load the fitted bundle of a training run and return the model in it.
 
-    ``run`` is either a path to a ``.joblib`` or the name of a run directory
-    under ``outputs/hoefener/models/``. The bundle carries the embedding it
-    was fitted on; pass ``expect_embedding`` to have the mismatch raised here
-    instead of showing up as nonsense probabilities.
+    ``run`` is either a path to a ``.joblib`` or the name of a directory under
+    ``models/``. The bundle carries the embedding it was fitted on; pass
+    ``expect_embedding`` to have a mismatch raised here instead of showing up
+    as nonsense probabilities.
+
+    Nothing is trained here and nothing has to be: the model shipped in
+    ``models/`` was fitted on the whole annotated cohort and is ready to
+    predict cells it has never seen. Retraining writes to
+    ``outputs/hoefener/models/`` instead, and such a run is picked up only when
+    its path is passed explicitly - a local run must not quietly replace the
+    model the branch promises.
     """
     save_model = _pipeline.load("save_model")
 
     path = Path(run)
     if not path.is_file():
         path = MODEL_DIR / run / "model.joblib"
+    if not path.is_file():
+        local = RUN_DIR / run / "model.joblib"
+        hint = (
+            f" An untracked training run exists at {local}." if local.is_file() else ""
+        )
+        raise FileNotFoundError(f"no classifier at {path}.{hint}")
     bundle = save_model.load_classifier(path, expect_embedding=expect_embedding)
     return bundle["model"]

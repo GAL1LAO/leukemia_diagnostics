@@ -27,6 +27,7 @@ from pathlib import Path
 import pandas as pd
 
 from .api import (
+    MODEL_DIR,
     default_classifier,
     extract_features,
     save_bags,
@@ -120,6 +121,7 @@ def main() -> None:
         provenance={
             "embedding_model": DEFAULT_EMBEDDING,
             "classifier": args.run,
+            "classifier_file": str(MODEL_DIR / args.run / "model.joblib"),
             "cells": str(OUT_DIR / "cells.csv"),
         },
     )

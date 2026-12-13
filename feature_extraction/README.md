@@ -55,6 +55,12 @@ whole thing with the reasoning written next to each step:
 | `03_cell_classifier.ipynb` | cross validation on the whole cohort |
 | `03_cell_classifier_50_patients.ipynb` | the same on a subset, to see how the scores move with cohort size |
 
+None of that has to be run to use the classifier. The model fitted on the
+whole cohort is in `models/dinobloom-B_logreg/` and is part of the repository:
+`default_classifier("dinobloom-B_logreg")` loads it, and predicting cells the
+model has never seen needs nothing else. The steps above are for changing the
+data or the method, not for using the result.
+
 Then write the bags the next part reads:
 
 ```bash
@@ -108,5 +114,7 @@ explicit and `make_bags.py` defaults to the honest one. See the
   `annotation_classification/geometry_serialization.py` from the detection
   branch at runtime; the tests stub it, so they pass without it.
 - `oof_probabilities.csv` has to be written from the cross validation notebook
-  before `make_bags.py --source out-of-fold` can run.
+  before `make_bags.py --source out-of-fold` can run. The fitted model in
+  `models/` covers the other direction - cells the model has never seen - and
+  needs nothing extra.
 - The DICOM path covers one patient so far; everything above is the ROI cohort.
