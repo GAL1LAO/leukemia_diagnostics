@@ -1,0 +1,20 @@
+# Cell feature extraction: annotations -> crops -> DinoBloom embeddings ->
+# cell type probabilities. Install on top of requirements-dev.txt.
+
+numpy
+pandas
+scikit-learn
+joblib
+pillow
+matplotlib
+
+# DinoBloom is loaded through timm, which pulls torch. Frozen: no training,
+# no fine tuning, inference only.
+timm
+torch
+torchvision
+
+# The DICOM path only. The Hoefener ROI path reads plain PNGs and needs
+# neither of these.
+pydicom
+wsidicom<0.35.0
