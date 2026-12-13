@@ -223,6 +223,18 @@ __marimo__/
 _data/
 *.dcm
 
+# Pipeline outputs: crops, embeddings, fitted models
+outputs/
+
+# macOS
+.DS_Store
+
+# Pipeline outputs: crops, embeddings, fitted models
+outputs/
+
+# macOS
+.DS_Store
+
 *uv.lock
 
 *.json
