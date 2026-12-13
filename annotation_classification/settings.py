@@ -8,9 +8,9 @@ from typing import Final
 
 import torch
 
-# To configure
 REPO_ROOT: Final = Path(__file__).resolve().parents[1]
 DEFAULT_PATIENT_ID: Final = "A6BBC91AE73DD21C0533F735470A9CD0"
+# to configure
 DEFAULT_PATIENT_DIR: Final = (
     REPO_ROOT / "_data" / "bonemarrowwsi_pediatricleukemia" / DEFAULT_PATIENT_ID
 )
