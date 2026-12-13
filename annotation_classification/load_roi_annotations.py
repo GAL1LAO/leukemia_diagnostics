@@ -26,9 +26,8 @@ from collections import defaultdict
 from pathlib import Path
 
 import pandas as pd
-from PIL import Image
-
 from cell_labels import NON_CELL_LABELS
+from PIL import Image
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DATA_ROOT = REPO_ROOT / "_data" / "hoefener_rois"
@@ -120,7 +119,8 @@ def scan_regions(
         keep = min(entries)
         accepted.append((patient, roi, keep[1]))
         rejected.extend(
-            (stem, f"duplicate export of {keep[1][:4]}") for _, stem in entries
+            (stem, f"duplicate export of {keep[1][:4]}")
+            for _, stem in entries
             if stem != keep[1]
         )
     return accepted, sorted(rejected)

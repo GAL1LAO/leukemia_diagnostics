@@ -12,7 +12,6 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pydicom
-
 from cell_labels import NON_CELL_LABELS
 
 DATA_ROOT = (
@@ -22,7 +21,6 @@ DATA_ROOT = (
 # Codes of the two measurements stored next to every rectangle.
 CELL_ID_CODE = "0010197"  # EFO, "single cell identifier"
 ROI_ID_CODE = "130489"  # DCM, "referenced region of interest identifier"
-
 
 
 def load_consensus(ann_dir: Path) -> pd.DataFrame:

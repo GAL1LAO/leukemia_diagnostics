@@ -97,9 +97,7 @@ def load_model(device: str, size: str | None = None):
     """
     name = model_name(size)
     print(f"loading {name}")
-    model = timm.create_model(
-        name, pretrained=True, img_size=IMG_SIZE, num_classes=0
-    )
+    model = timm.create_model(name, pretrained=True, img_size=IMG_SIZE, num_classes=0)
     model.eval().to(device)
 
     config = timm.data.resolve_model_data_config(model)
