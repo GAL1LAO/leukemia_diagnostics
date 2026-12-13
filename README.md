@@ -182,17 +182,30 @@ additional validation diagnostics.
 ### Run inference
 
 Generate the DICOM cell-box CSV with the fine-tuned checkpoint and the wsi2sc
-brightness filter. The checkpoint is the script's default, so `--weights` is
-optional:
+brightness filter using the active `SETTINGS` object:
 
 ```powershell
-.\.venv\Scripts\python.exe outputs\yolo11n\yolo11n_produce_csv.py `
-    --input "_data\bonemarrowwsi_pediatricleukemia\A6BBC91AE73DD21C0533F735470A9CD0\MS" `
-    --output "outputs\yolo11n\MS_cells.csv" `
-    --device 0
+.\.venv\Scripts\python.exe annotation_classification\yolo11n_produce_csv.py
 ```
 
-Use `--device cpu` instead when CUDA is unavailable.
+Change paths, device, confidence, and model parameters in
+`annotation_classification/settings.py` before running it.
+
+### Run the YOLO-to-MIL entry
+
+The MIL entry runs the same YOLO producer and then validates and loads the
+generated cell CSV into typed Python dictionaries for the downstream MIL
+stage:
+
+```powershell
+.\.venv\Scripts\python.exe -m MIL_pipeline.run_full_pipeline
+```
+
+Set `quality_pass_only=True` in `SETTINGS` to load only accepted cells. The
+callable `run_full_pipeline()` returns both the generated CSV path and the
+loaded rows.
+Shared default paths, generated artifact locations, and YOLO/crop parameters
+are defined in `annotation_classification/settings.py`.
 
 ### Preview the detections
 

@@ -13,32 +13,39 @@ DICOM_IMAGE_DIR = (
     / "MS"
 )
 
-config = {
-    "data": {
-        "input_path": str(DICOM_IMAGE_DIR),
-        "input_format": "dicom",
-        "mode": "single",
-    },
-    "monolayer_filter": {"type": "brightness", "enabled": True},
-    "detection": {
-        "model": "nca",
-        "target_mpp": 0.97,
-        "device": "auto",
-    },
-    "cell_processing": {
-        "patch_size": 192,
-        "quality": {"enabled": True, "threshold": 0.5},
-        "features": {"enabled": False},
-    },
-    "output": {
-        "dir": str(REPO_ROOT / "outputs" / "wsi2sc"),
-        "skip_existing": False,
-    },
-}
+
+def load_config(input_path: Path) -> dict[str, Any]:
+    """Load the configuration for the crop_cells pipeline."""
+    # In a real implementation, this function would load a configuration file
+    # from the input_path. For this example, we return the predefined config.
+    config = {
+        "data": {
+            "input_path": str(input_path),
+            "input_format": "dicom",
+            "mode": "single",
+        },
+        "monolayer_filter": {"type": "brightness", "enabled": True},
+        "detection": {
+            "model": "nca",
+            "target_mpp": 0.97,
+            "device": "auto",
+        },
+        "cell_processing": {
+            "patch_size": 192,
+            "quality": {"enabled": True, "threshold": 0.5},
+            "features": {"enabled": False},
+        },
+        "output": {
+            "dir": str(REPO_ROOT / "outputs" / "wsi2sc"),
+            "skip_existing": False,
+        },
+    }
+    return config
 
 
-def run_crop_cells_pipeline(config: dict[str, Any]) -> None:
+def run_crop_cells_pipeline(input_path: Path) -> None:
     """Run the crop_cells pipeline with the given configuration."""
+    config = load_config(input_path)
     # Load the configuration
     cfg = config_from_dict(config)
 
@@ -47,5 +54,5 @@ def run_crop_cells_pipeline(config: dict[str, Any]) -> None:
 
 
 if __name__ == "__main__":
-    run_crop_cells_pipeline(config)
+    run_crop_cells_pipeline(DICOM_IMAGE_DIR)
     print(f"Saved outputs to {REPO_ROOT / 'outputs' / 'wsi2sc'}")
